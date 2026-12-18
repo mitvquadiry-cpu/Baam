@@ -1,0 +1,2 @@
+plugins { id 'com.android.application' version '8.7.3' }
+android { namespace 'ir.baam.demo'; compileSdk 35; defaultConfig { applicationId 'ir.baam.demo'; minSdk 26; targetSdk 34; versionCode 1; versionName '0.1' } }
