@@ -1,2 +1,8 @@
 plugins { id 'com.android.application' version '8.7.3' }
-android { namespace 'ir.baam.demo'; compileSdk 35; defaultConfig { applicationId 'ir.baam.demo'; minSdk 26; targetSdk 34; versionCode 7; versionName '0.7' } }
+android {
+ namespace 'ir.baam.demo'
+ compileSdk 35
+ defaultConfig { applicationId 'ir.baam.demo'; minSdk 26; targetSdk 34; versionCode 9; versionName '0.9.0' }
+ sourceSets { main { assets.srcDirs = []; java.exclude '**/PortalActivity.java' } }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
