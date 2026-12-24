@@ -1,34 +1,72 @@
 package ir.baam.demo;
-import android.app.Activity;
-import android.content.Intent;
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.webkit.*;
+import android.text.InputType;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+import java.util.function.Consumer;
+import org.json.*;
+
 public class MainActivity extends Activity {
- private WebView web;
- private ValueCallback<Uri[]> pending;
- @Override public void onCreate(Bundle saved){
-  super.onCreate(saved);
-  web=new WebView(this); setContentView(web);
-  WebSettings settings=web.getSettings();
-  settings.setJavaScriptEnabled(true); settings.setDomStorageEnabled(true);
-  settings.setAllowFileAccess(false); settings.setBlockNetworkLoads(true);
-  web.setWebViewClient(new WebViewClient(){
-   @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return true;}
-  });
-  web.setWebChromeClient(new WebChromeClient(){
-   @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> cb,FileChooserParams params){
-    if(pending!=null)pending.onReceiveValue(null); pending=cb;
-    try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),10);}
-    catch(android.content.ActivityNotFoundException e){pending=null;cb.onReceiveValue(null);}return true;
-   }
-  });
-  web.loadUrl("file:///android_asset/index.html");
- }
- @Override protected void onActivityResult(int code,int result,Intent data){
-  super.onActivityResult(code,result,data);
-  if(code==10 && pending!=null){Uri uri=result==RESULT_OK && data!=null?data.getData():null;
-   pending.onReceiveValue(uri!=null && "content".equals(uri.getScheme())?new Uri[]{uri}:null); pending=null;}
- }
- @Override public void onBackPressed(){web.evaluateJavascript("if(dlg.open){dlg.close();true}else if(page){show(0);true}else{false}",r->{if(!"true".equals(r))finish();});}
+ static final int BG=0xfff4f6fc,INK=0xff192241,MUTED=0xff64708c,WHITE=0xffffffff,INDIGO=0xff5143cb,MINT=0xff097865,RED=0xffb23e55,LILAC=0xffeceaff;
+ static final String[] TABS={"خانه","واحدها","حساب‌ها","تابلو","بیشتر"};
+ BaamApi api;JSONObject data=new JSONObject();LinearLayout root,body;ProgressBar loading;int tab,limit=30;boolean bank,manager;String phone="",search="";
+ int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
+ String fa(Object v){String s=String.valueOf(v);for(int i=0;i<10;i++)s=s.replace((char)(48+i),(char)(1776+i));return s;}
+ String latin(String s){for(int i=0;i<10;i++)s=s.replace((char)(1776+i),(char)(48+i)).replace((char)(1632+i),(char)(48+i));return s;}
+ String money(long n){return fa(String.format(Locale.US,"%,d",n).replace(',','٬'))+" تومان";}
+ String date(long t){android.icu.text.SimpleDateFormat f=new android.icu.text.SimpleDateFormat("d MMMM yyyy",new android.icu.util.ULocale("fa_IR@calendar=persian"));f.setTimeZone(android.icu.util.TimeZone.getTimeZone("Asia/Tehran"));return fa(f.format(new Date(t*1000)));}
+ GradientDrawable round(int color,int radius){GradientDrawable g=new GradientDrawable();g.setCornerRadius(dp(radius));g.setColor(color);return g;}
+ void pad(View v,int x,int y){v.setPadding(dp(x),dp(y),dp(x),dp(y));}
+ LinearLayout stack(boolean row){LinearLayout l=new LinearLayout(this);l.setOrientation(row?0:1);l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+ void add(LinearLayout parent,View v,int gap){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(gap);parent.addView(v,p);}
+ void split(LinearLayout p,View v){LinearLayout.LayoutParams s=new LinearLayout.LayoutParams(0,-2,1);s.setMargins(dp(3),0,dp(3),0);p.addView(v,s);}
+ TextView label(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextColor(color);t.setTextSize(size);t.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);t.setLineSpacing(dp(2),1);t.setTypeface(Typeface.create("sans-serif",bold?1:0));return t;}
+ TextView text(LinearLayout p,String s,int size,int ink){TextView t=label(s,size,ink,size>=16);add(p,t,5);return t;}
+ TextView button(String s,boolean primary,Runnable action){TextView b=label(s,14,primary?WHITE:INDIGO,true);b.setGravity(Gravity.CENTER);b.setMinHeight(dp(49));pad(b,9,10);b.setBackground(round(primary?INDIGO:LILAC,16));b.setOnClickListener(v->{if(!api.busy)action.run();});return b;}
+ void btn(String s,Runnable r){add(body,button(s,true,r),12);}
+ LinearLayout card(){LinearLayout c=stack(false);c.setBackground(round(WHITE,19));pad(c,16,13);add(body,c,11);return c;}
+ void heading(String title){TextView t=text(body,title,18,INK);t.setPadding(0,dp(12),0,dp(2));}
+ void hero(String title,String value,String caption){FrameLayout box=new FrameLayout(this);GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.BL_TR,new int[]{0xff20265e,0xff5947d7});g.setCornerRadius(dp(25));box.setBackground(g);box.setClipToOutline(true);box.addView(new BaamArt(this,-1,0),new FrameLayout.LayoutParams(-1,dp(174),Gravity.BOTTOM));LinearLayout l=stack(false);pad(l,20,23);text(l,title,14,0xffe9e7ff);TextView v=text(l,value,24,WHITE);v.setShadowLayer(3,0,1,0x66000000);text(l,caption,13,0xffbaffec);box.addView(l,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));add(body,box,16);}
+ @Override public void onCreate(Bundle state){super.onCreate(state);getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(WHITE);getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);api=new BaamApi(this);root=stack(false);root.setBackgroundColor(BG);setContentView(root);if(api.token().isEmpty())login();else{offline();sync(0);}}
+ void layout(boolean nav){root.removeAllViews();loading=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);loading.setIndeterminate(true);loading.setVisibility(View.INVISIBLE);root.addView(loading,-1,dp(4));ScrollView scroll=new ScrollView(this);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));body=stack(false);pad(body,18,20);scroll.addView(body);if(nav){LinearLayout bar=stack(true);bar.setBackgroundColor(WHITE);pad(bar,3,9);bar.setElevation(dp(6));root.addView(bar,-1,-2);for(int i=0;i<5;i++){int n=i;boolean on=i==tab;int color=on?INDIGO:MUTED;LinearLayout item=stack(false);item.setGravity(Gravity.CENTER);pad(item,0,6);if(on)item.setBackground(round(LILAC,17));item.addView(new BaamArt(this,i,color),dp(24),dp(24));TextView t=label(TABS[i],12,color,on);t.setGravity(Gravity.CENTER);item.addView(t);item.setOnClickListener(v->{if(!api.busy)go(n);});split(bar,item);}}
+ LinearLayout head=stack(true);add(body,head,0);split(head,label("بام",28,INDIGO,true));if(nav)head.addView(button("به‌روزرسانی",false,()->sync(0)));else head.addView(label("مدیریت ساختمان",13,MUTED,false));body.setAlpha(.45f);body.animate().alpha(1).setDuration(180).start();}
+ void offline(){layout(false);hero("حساب ساختمان","همگام‌سازی","بام آنلاین");btn("دریافت اطلاعات",()->sync(0));add(body,button("خروج از این گوشی",false,this::logout),12);}
+ EditText field(LinearLayout p,String hint,boolean numeric){text(p,hint,13,MUTED);EditText e=new EditText(this);e.setBackground(round(BG,14));e.setTextColor(INK);e.setTextSize(17);e.setSingleLine(true);e.setInputType(numeric?InputType.TYPE_CLASS_NUMBER:InputType.TYPE_CLASS_TEXT);e.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);pad(e,14,13);add(p,e,5);return e;}
+ void login(){layout(false);boolean verify=!phone.isEmpty();hero("زندگی در کنار هم","به بام خوش آمدید","خانه • حساب‌ها • خبرها");LinearLayout c=card();text(c,verify?"تأیید شماره":"ورود یا ثبت‌نام",20,INK);text(c,verify?"کد پیامک‌شده به «"+fa(phone)+"» تا دو دقیقه معتبر است.":"برای دسترسی به ساختمان، شماره موبایل خود را وارد کنید.",14,MUTED);EditText e=field(c,verify?"کد شش رقمی":"شماره موبایل",true);e.setHint(verify?"— — — — — —":"0912 000 0000");e.setTextDirection(View.TEXT_DIRECTION_LTR);e.setGravity(Gravity.CENTER);add(c,button(verify?"ورود به بام":"دریافت کد ورود",true,()->{String s=latin(e.getText().toString().trim());if(!s.matches(verify?"[0-9]{6}":"09[0-9]{9}")){e.setError("مقدار نامعتبر");return;}if(verify)call("verify",args("phone",phone,"pin",s),r->{if(r.optString("token").length()!=64){notice("پاسخ ورود نامعتبر است");return;}api.save(r.optString("token"));phone="";offline();sync(0);});else send(s);}),18);if(verify){add(c,button("ارسال دوباره پس از ۷۵ ثانیه",false,()->send(phone)),10);add(c,button("اصلاح شماره",false,()->{phone="";login();}),8);}}
+ void send(String s){call("sms",args("phone",s),r->{phone=s;login();});}
+ Map<String,String> args(String... a){Map<String,String> m=new HashMap<>();for(int i=0;i<a.length;i+=2)m.put(a[i],a[i+1]);return m;}
+ void notice(String s){new AlertDialog.Builder(this).setTitle("بام").setMessage(s).setPositiveButton("متوجه شدم",null).show();}
+ void confirm(String s,Runnable ok){new AlertDialog.Builder(this).setTitle("تأیید عملیات").setMessage(s).setPositiveButton("تأیید",(d,i)->ok.run()).setNegativeButton("بازگشت",null).show();}
+ void call(String op,Map<String,String> m,Consumer<JSONObject> cb){if(api.busy)return;loading.setVisibility(View.VISIBLE);api.post(op,m,(r,error,code)->{loading.setVisibility(View.INVISIBLE);if(code==401){clear();return;}if(error!=null){if(op.equals("sync")){data=new JSONObject();offline();}notice(error+(m.containsKey("request_id")?"\nپیش از تکرار، حساب را به‌روزرسانی کنید.":""));return;}cb.accept(r);});}
+ void clear(){api.save("");data=new JSONObject();phone="";tab=0;login();}
+ void logout(){confirm("از این حساب خارج می‌شوید؟",()->{loading.setVisibility(View.VISIBLE);api.post("logout",args(),(r,e,s)->{clear();if(e!=null)notice("خروج محلی انجام شد؛ پایان نشست سرور تأیید نشد.");});});}
+ void sync(int id){call("sync",args("house",""+id),r->{data=r;manager=r.optBoolean("manager");if(r.optInt("house")==0){tab=0;layout(false);hero("حساب شما آماده است","ساختمان من","ساخت یا عضویت");buildings();}else render();});}
+ void buildings(){heading("دسترسی به ساختمان");btn("ساخت ساختمان جدید",()->form("create","ساخت ساختمان","title"));add(body,button("عضویت با کد دعوت",false,()->form("join","عضویت در ساختمان","house","unit","code")),10);add(body,button("انتخاب ساختمان قبلی",false,()->form("sync","انتخاب ساختمان","house")),10);add(body,button("خروج از حساب",false,this::logout),20);}
+ void go(int i){limit=30;search="";tab=i;render();}
+ JSONArray list(String key){JSONArray a=data.optJSONArray(key);return a==null?new JSONArray():a;}
+ void render(){layout(true);text(body,data.optString("name"),20,INK);text(body,(manager?"مدیر":"ساکن")+"   •   شناسه "+fa(data.optInt("house"))+"   •   "+date(System.currentTimeMillis()/1000),13,MUTED);
+ if(tab==0){long n=data.optLong("balance");hero(manager?"موجودی صندوق":n<0?"بستانکاری شما":"بدهی شما",money(manager?n:Math.abs(n)),fa(list("units").length())+" واحد   •   "+(manager?"خالص مانده واحدها":"حساب من"));if(manager)text(body,"خالص مانده واحدها: "+money(data.optLong("net")),14,MINT);LinearLayout row=stack(true);add(body,row,14);split(row,button(manager?"ثبت دریافت":"صورت‌حساب",true,()->{if(manager)receipt();else go(2);}));split(row,button(manager?"صدور شارژ":"واحدهای من",false,()->{if(manager)charge();else go(1);}));heading("تازه‌ترین اطلاعیه");news(1);heading("گردش اخیر");rows(false,3);}
+ if(tab==1){heading("واحدها");if(manager)btn("＋ افزودن واحد",()->form("unit","ثبت واحد","unit","area"));filter();rows(true,limit);}
+ if(tab==2){heading("امور مالی");if(manager){LinearLayout a=stack(true),b=stack(true);add(body,a,12);add(body,b,7);split(a,button("صدور شارژ",true,this::charge));split(a,button("ثبت دریافت",true,this::receipt));split(b,button("ثبت هزینه",false,()->form("expense","هزینه صندوق","title","amount")));split(b,button("ثبت درآمد",false,()->form("income","درآمد صندوق","title","amount")));}filter();rows(false,limit);}
+ if(tab==3){heading("تابلوی ساختمان");if(manager)btn("＋ انتشار اطلاعیه",()->form("news","اطلاعیه تازه","title"));news(limit);}
+ if(tab==4){if(manager){LinearLayout c=card();text(c,"اشتراک "+(data.optBoolean("paid")?"حرفه‌ای":"آزمایشی"),18,INK);text(c,fa(list("units").length())+" از "+fa(data.optInt("cap"))+" واحد • پایان: "+date(data.optLong("end")),14,MUTED);text(c,"دوره‌های ۱، ۳، ۶ یا ۱۲ ماهه • هر ماه ۳۰ روز",13,MUTED);add(c,button("محاسبه تعرفه و تمدید",false,()->form("quote","محاسبه اشتراک","cap","months")),10);}buildings();}}
+ void news(int count){JSONArray a=list("news");if(a.length()==0)text(card(),"اطلاعیه‌ای منتشر نشده است.",14,MUTED);for(int i=0;i<Math.min(count,a.length());i++){JSONArray n=a.optJSONArray(i);if(n==null)continue;LinearLayout c=card();text(c,date(n.optLong(0)),12,MINT);text(c,n.optString(1),16,INK);}if(tab==3&&a.length()>count)more();}
+ void filter(){add(body,button(search.isEmpty()?"جستجو در فهرست":"حذف فیلتر: "+search,false,()->{if(!search.isEmpty()){go(tab);return;}EditText e=new EditText(this);new AlertDialog.Builder(this).setTitle("جستجو").setView(e).setPositiveButton("نمایش",(d,i)->{search=latin(e.getText().toString().trim());render();}).show();}),10);}
+ void more(){btn("نمایش موارد بیشتر",()->{limit+=30;render();});}
+ void rows(boolean units,int count){JSONArray a=list(units?"units":"ledger");int shown=0;for(int i=0;i<a.length();i++){JSONObject r=a.optJSONObject(i);if(r==null)continue;String u=r.optString("unit"),title=r.optString("title");if(!search.isEmpty()&&!latin(title+" "+u+" "+r.optString("amount")).contains(search))continue;if(shown++>=count){if(tab!=0)more();break;}LinearLayout c=card();if(units){long n=r.optLong("balance");text(c,"واحد "+fa(u)+"   •   "+fa(r.optInt("area"))+" متر مربع",16,INK);text(c,n==0?"تسویه شده":(n>0?"بدهکار: ":"بستانکار: ")+money(Math.abs(n)),14,n>0?RED:MINT);if(manager){boolean occupied=r.optBoolean("occupied");add(c,button(occupied?"لغو دسترسی ساکن":"صدور کد دعوت",false,()->confirm(occupied?"دسترسی ساکن این واحد لغو شود؟":"کد قبلی باطل می‌شود. ادامه می‌دهید؟",()->change(occupied?"revoke":"invite",args("unit",u)))),9);}}else{String type=r.optString("type"),kind=type.equals("expense")?"هزینه":type.equals("income")?"درآمد":type.equals("receipt")?"دریافت • واحد "+fa(u):"شارژ";text(c,kind+"   •   "+date(r.optLong("time")),12,MUTED);text(c,title,16,INK);text(c,money(r.optLong("amount")),15,type.equals("expense")||type.equals("charge")?RED:MINT);}}if(shown==0)text(card(),"موردی برای نمایش نیست.",14,MUTED);}
+ void receipt(){form("receipt","دریافت از واحد","unit","title","amount");}
+ void charge(){form("charge","شارژ ترکیبی","title","amount","equal");}
+ String name(String k){switch(k){case "unit":return "شماره واحد";case "house":return "شناسه ساختمان";case "area":return "مساحت • متر مربع";case "code":return "کد دعوت";case "equal":return "درصد مساوی (۰ تا ۱۰۰)؛ باقی بر اساس متراژ";case "amount":return "مبلغ کل • تومان";case "cap":return "ظرفیت • ۵ تا ۹۹۹ واحد";case "months":return "ماه • ۱، ۳، ۶ یا ۱۲";default:return "عنوان";}}
+ void form(String op,String title,String... keys){LinearLayout box=stack(false);pad(box,20,10);ScrollView scroll=new ScrollView(this);scroll.addView(box);Map<String,EditText> items=new LinkedHashMap<>();for(String k:keys){EditText e=field(box,k.equals("title")&&op.equals("create")?"نام ساختمان":name(k),!k.equals("title")&&!k.equals("code"));if(k.equals("cap")){e.setText(""+data.optInt("cap"));e.setEnabled(!data.optBoolean("paid"));}if(k.equals("months"))e.setText("1");if(k.equals("equal"))e.setText("100");items.put(k,e);}
+ AlertDialog d=new AlertDialog.Builder(this).setTitle(title).setView(scroll).setNegativeButton("بازگشت",null).setPositiveButton("ادامه",null).create();d.show();d.getButton(-1).setOnClickListener(v->{Map<String,String> m=args();StringBuilder info=new StringBuilder(title);for(String k:keys){EditText e=items.get(k);String s=latin(e.getText().toString().trim());if(s.isEmpty()||s.length()>120||(!k.equals("title")&&!k.equals("code")&&!s.matches("[0-9]{1,10}" )&&!s.equals("10000000000"))){e.setError("مقدار را بررسی کنید");return;}m.put(k,s);info.append("\n").append(name(k)).append(": ").append(k.equals("amount")?money(Long.parseLong(s)):fa(s));}if(op.equals("sync")){if(m.get("house").length()>9)return;d.dismiss();tab=0;sync(Integer.parseInt(m.get("house")));return;}d.dismiss();if(op.equals("quote")){m.put("house",data.optString("house"));call(op,m,r->{String price="مبلغ اشتراک: "+money(r.optLong("price"));if(!r.optBoolean("gateway"))notice(price+"\nپرداخت روی سرور فعال نیست.");else confirm(price+"\nادامه در صفحه امن پرداخت؟",()->change("buy",m));});}else confirm(info.toString(),()->change(op,m));});}
+ void change(String op,Map<String,String> m){if(!m.containsKey("house"))m.put("house",data.optString("house","0"));m.put("request_id",UUID.randomUUID().toString().replace("-",""));call(op,m,r->{String link=r.optString("pay");if(link.matches("https://payment[.]zarinpal[.]com/pg/StartPay/[A-Za-z0-9]{30,80}")){try{bank=true;startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(link)));}catch(ActivityNotFoundException e){bank=false;notice("مرورگر پرداخت در دسترس نیست.");}return;}if(!r.optString("invite").isEmpty()){TextView code=label(r.optString("invite"),18,INK,true);code.setTextIsSelectable(true);pad(code,20,20);new AlertDialog.Builder(this).setTitle("کد دعوت • معتبر تا ۲۴ ساعت").setView(code).setPositiveButton("بستن",null).show();}else Toast.makeText(this,"ثبت شد",Toast.LENGTH_SHORT).show();if(op.equals("create")||op.equals("join"))tab=0;sync(r.optInt("house"));});}
+ @Override protected void onResume(){super.onResume();if(bank){bank=false;sync(0);}}
+ @Override public void onBackPressed(){if(api.busy)return;if(!phone.isEmpty()){phone="";login();}else if(tab!=0)go(0);else finish();}
+ @Override protected void onDestroy(){api.queue.shutdown();super.onDestroy();}
 }
