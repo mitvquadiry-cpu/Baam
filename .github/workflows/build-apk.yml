@@ -28,6 +28,16 @@ jobs:
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk Baam-debug.apk
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose Baam-debug.apk
+      - name: Check native APK contents
+        run: |
+          set -eu
+          tool="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          test "$("$tool" manifest version-code Baam-debug.apk)" = 9
+          "$tool" files list Baam-debug.apk > files.txt
+          "$tool" dex packages Baam-debug.apk > classes.txt
+          grep -F 'MainActivity' classes.txt
+          grep -F 'BaamApi' classes.txt
+          if grep -Ei 'WebView|PortalActivity' classes.txt || grep -F '/assets/index.html' files.txt; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: Baam-APK
